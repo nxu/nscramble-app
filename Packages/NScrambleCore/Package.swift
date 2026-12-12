@@ -10,9 +10,12 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../ScrambleKit"),
+        .package(path: "../StatsKit"),
+        .package(path: "../Storage"),
+        .package(path: "../TimerKit"),
     ],
     targets: [
-        .target(name: "NScrambleCore", dependencies: ["ScrambleKit"]),
+        .target(name: "NScrambleCore", dependencies: ["ScrambleKit", "StatsKit", "Storage", "TimerKit"]),
         .testTarget(name: "NScrambleCoreTests", dependencies: ["NScrambleCore"]),
     ]
 )

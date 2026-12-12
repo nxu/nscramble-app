@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- C# wrapper for NScrambleCore.dll (Packages/NScrambleCore), shared by the app and NScramble.Check. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>NScramble.Core</RootNamespace>
+    <Platforms>x64</Platforms>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!-- Built and staged by `just win-core`; copied into the output of every project that references this one.
+       The Swift runtime DLLs it needs are found on PATH for now (the Swift installer adds them). -->
+  <ItemGroup>
+    <None Include="..\.build\native\NScrambleCore.dll" Link="NScrambleCore.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

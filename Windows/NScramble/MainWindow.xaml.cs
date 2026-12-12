@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using NScramble.Core;
 
 namespace NScramble;
 
@@ -14,6 +15,6 @@ public sealed partial class MainWindow : Window
 
     private void ShowNewScramble()
     {
-        ScrambleText.Text = Core.RandomScramble().Scramble;
+        ScrambleText.Text = Scrambles.Random().Scramble;
     }
 }

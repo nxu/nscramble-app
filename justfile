@@ -30,14 +30,20 @@ win-test: win-sqlite
     done
 
 # Windows: build the Swift core DLL (Packages/NScrambleCore) and stage it for the app
-win-core config="release":
+win-core config="release": win-sqlite
     #!/usr/bin/env bash
     set -euo pipefail
+    sqlite="$(wslpath -w Windows/.build/sqlite)"
     cd Packages/NScrambleCore
-    swift.exe build -c {{config}} --product NScrambleCore
+    swift.exe build -c {{config}} --product NScrambleCore -Xcc "-I$sqlite\\include" -Xlinker "/LIBPATH:$sqlite\\lib"
     bin="$(wslpath "$(swift.exe build -c {{config}} --show-bin-path | tr -d '\r')")"
     mkdir -p ../../Windows/.build/native
     cp "$bin/NScrambleCore.dll" ../../Windows/.build/native/
+
+# Windows: end-to-end check of the core DLL from C#; pass a sync server to include sync
+# (e.g. `just win-check http://127.0.0.1:8788 dev-key-0123456789` with nscramble-server's `just run`)
+win-check url="" key="": win-core
+    dotnet.exe run --project "$(wslpath -w Windows/NScramble.Check/NScramble.Check.csproj)" -p:Platform=x64 -- {{url}} {{key}}
 
 # Windows: build the WinUI app
 win-build config="Debug": win-core
