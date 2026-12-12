@@ -10,6 +10,7 @@ internal sealed class AppModel : IDisposable
 {
     private readonly Database database;
     private readonly SpeedTimer timer = new();
+    private readonly Settings settings = Settings.Load();
     /// <summary>The next scramble, generated in the background while the current one is shown.</summary>
     private Task<ScrambleResult>? upcoming;
 
@@ -54,6 +55,25 @@ internal sealed class AppModel : IDisposable
     public string? ErrorMessage { get; private set; }
 
     public bool IsTiming => Timer.IsHolding || Timer.IsRunning;
+
+    /// <summary>The small always-on-top window (Ctrl+I) instead of the normal one (Ctrl+O). Remembered.</summary>
+    public bool IsMiniMode
+    {
+        get => settings.IsMiniMode;
+        set
+        {
+            if (settings.IsMiniMode == value)
+            {
+                return;
+            }
+            settings.IsMiniMode = value;
+            settings.Save();
+            MiniModeChanged?.Invoke();
+            Changed?.Invoke();
+        }
+    }
+
+    public event Action? MiniModeChanged;
 
     public TimerStatus TimerStatus(double now) => timer.Status(now);
 

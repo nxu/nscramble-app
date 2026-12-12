@@ -55,7 +55,7 @@ try
     {
         added = db.AddSolve(10000, scramble.Scramble);
         Check("add solve", added is { TimeMs: 10000, Penalty: Penalty.None, Deleted: false, Text: "10.00" }, added.ToString());
-        Check("+2", db.SetPenalty(added.Id, Penalty.PlusTwo) is { Penalty: Penalty.PlusTwo, Text: "12.00+" });
+        Check("+2", db.SetPenalty(added.Id, Penalty.PlusTwo) is { Penalty: Penalty.PlusTwo, Text: "12.00+", TimeText: "12.00" });
         Check("delete", db.DeleteSolve(added.Id)?.Deleted == true);
         Check("deleted hidden", db.SolvesOnDay().Count == 0);
         Check("mark ok", db.MarkOk(added.Id) is { Deleted: false, Penalty: Penalty.None });

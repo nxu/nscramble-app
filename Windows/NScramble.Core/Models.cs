@@ -15,8 +15,10 @@ public sealed record ScrambleResult(string Scramble, string[] Moves);
 /// <param name="Date">Local calendar day, <c>YYYY-MM-DD</c>.</param>
 /// <param name="TimeMs">Raw time, without the +2 penalty.</param>
 /// <param name="Text"><c>12.34</c>, <c>14.34+</c> (penalty included) or <c>DNF</c>.</param>
+/// <param name="TimeText">The time with any +2 included but unmarked (<c>14.34</c>), for layouts that show the penalty separately.</param>
 public sealed record Solve(
-    string Id, long CreatedAt, string Date, int TimeMs, string Scramble, Penalty Penalty, bool Deleted, string Text);
+    string Id, long CreatedAt, string Date, int TimeMs, string Scramble, Penalty Penalty, bool Deleted, string Text,
+    string TimeText);
 
 /// <param name="Kind"><c>time</c>, <c>dnf</c> or <c>none</c> (not enough solves).</param>
 /// <param name="Text"><c>12.34</c>, <c>DNF</c> or <c>–</c>.</param>

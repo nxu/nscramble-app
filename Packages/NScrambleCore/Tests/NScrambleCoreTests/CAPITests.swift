@@ -66,7 +66,7 @@ extension HandleResponse: Decodable {
         #expect(added.penalty == 0 && !added.deleted)
 
         let plusTwo = try ok(SolveResponse.self) { added.id.withCString { ns_set_penalty(db, $0, 1) } }
-        #expect(plusTwo.penalty == 1 && plusTwo.text == "14.34+")
+        #expect(plusTwo.penalty == 1 && plusTwo.text == "14.34+" && plusTwo.timeText == "14.34")
 
         let deleted = try ok(SolveResponse.self) { added.id.withCString { ns_delete_solve(db, $0) } }
         #expect(deleted.deleted)

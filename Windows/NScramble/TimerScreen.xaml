@@ -129,5 +129,69 @@
                 <FontIcon Glyph="&#xE9D2;" FontSize="20" />
             </Button>
         </Grid>
+
+        <!-- Mini window (400 x 200, no title bar): scramble, time, and the last solve's status as a badge.
+             Dragging the background moves the window. -->
+        <Grid
+            x:Name="MiniLayout"
+            Grid.RowSpan="2"
+            Grid.ColumnSpan="3"
+            Padding="8,8,8,0"
+            Background="Transparent"
+            Visibility="Collapsed"
+            PointerPressed="MiniLayout_PointerPressed">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="0.6*" />
+            </Grid.RowDefinitions>
+
+            <Border
+                x:Name="MiniScrambleHost"
+                VerticalAlignment="Center"
+                HorizontalAlignment="Center"
+                Background="Transparent"
+                OpacityTransition="{StaticResource Fade}"
+                ToolTipService.ToolTip="New scramble (Ctrl+→)"
+                Tapped="Scramble_Tapped">
+                <TextBlock
+                    x:Name="MiniScrambleText"
+                    FontFamily="{StaticResource MonoFont}"
+                    FontSize="15"
+                    TextAlignment="Center"
+                    TextWrapping="Wrap"
+                    MaxLines="3"
+                    TextTrimming="CharacterEllipsis"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}">
+                    <TextBlock.RenderTransform>
+                        <TranslateTransform x:Name="MiniScrambleOffset" />
+                    </TextBlock.RenderTransform>
+                </TextBlock>
+            </Border>
+
+            <Viewbox Grid.Row="1" StretchDirection="DownOnly" HorizontalAlignment="Center">
+                <TextBlock
+                    x:Name="MiniTimeText"
+                    Text="0.00"
+                    FontFamily="{StaticResource MonoFont}"
+                    FontSize="72"
+                    FontWeight="Light" />
+            </Viewbox>
+
+            <Border
+                x:Name="MiniBadge"
+                Grid.Row="2"
+                VerticalAlignment="Center"
+                HorizontalAlignment="Center"
+                Padding="8,1"
+                BorderThickness="1"
+                CornerRadius="9">
+                <TextBlock
+                    x:Name="MiniBadgeText"
+                    FontFamily="{StaticResource MonoFont}"
+                    FontSize="11"
+                    FontWeight="SemiBold" />
+            </Border>
+        </Grid>
     </Grid>
 </UserControl>

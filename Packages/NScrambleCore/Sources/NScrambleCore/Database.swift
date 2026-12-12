@@ -16,6 +16,8 @@ struct SolveResponse: Codable, Equatable {
     let deleted: Bool
     /// `12.34`, `14.34+` (penalty included) or `DNF`.
     let text: String
+    /// The time with any +2 included but unmarked (`14.34`), for layouts that show the penalty separately.
+    let timeText: String
 
     init(_ solve: Solve) {
         id = solve.id.uuidString.lowercased()
@@ -26,6 +28,7 @@ struct SolveResponse: Codable, Equatable {
         penalty = solve.penalty.rawValue
         deleted = solve.isDeleted
         text = solve.result.formatted
+        timeText = TimeFormat.string(ms: solve.timeMs + (solve.penalty == .plusTwo ? 2000 : 0))
     }
 }
 

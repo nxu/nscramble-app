@@ -28,6 +28,7 @@ public sealed partial class TimerScreen : UserControl
     private StatsSummary? renderedStats;
     private IReadOnlyList<Solve>? renderedSolves;
     private DateTime renderedDay;
+    private bool renderedMini;
 
     public TimerScreen()
     {
@@ -66,7 +67,12 @@ public sealed partial class TimerScreen : UserControl
     private bool IsTiming => model?.IsTiming == true;
 
     /// <summary>Whether the timer is on screen (keyboard input only drives it then).</summary>
-    private bool ShowsTimer => showsSidebar || tab == Tab.Timer;
+    private bool ShowsTimer => IsMini || showsSidebar || tab == Tab.Timer;
+
+    private bool IsMini => model?.IsMiniMode == true;
+
+    /// <summary>The mini layout's background was pressed: the window should follow the pointer.</summary>
+    internal event Action? WindowDragRequested;
 
     private void Screen_Loaded(object sender, RoutedEventArgs e)
     {
@@ -88,8 +94,14 @@ public sealed partial class TimerScreen : UserControl
         var timing = model.IsTiming;
         var idle = model.Timer.IsIdle;
 
-        ScrambleText.Text = model.Scramble?.Scramble ?? "…";
-        foreach (var element in new UIElement[] { ScrambleHost, Footer, Divider, Stats, TabBar })
+        if (model.IsMiniMode != renderedMini)
+        {
+            renderedMini = model.IsMiniMode;
+            ApplyLayout();
+        }
+
+        ScrambleText.Text = MiniScrambleText.Text = model.Scramble?.Scramble ?? "…";
+        foreach (var element in new UIElement[] { ScrambleHost, MiniScrambleHost, Footer, Divider, Stats, TabBar })
         {
             element.Opacity = timing ? 0 : 1;
             element.IsHitTestVisible = !timing;
@@ -104,6 +116,7 @@ public sealed partial class TimerScreen : UserControl
             SetActive(DnfButton, solve.Penalty == Penalty.Dnf && !solve.Deleted);
             SetActive(DeleteButton, solve.Deleted);
         }
+        RenderBadge(solve);
         ErrorText.Text = model.ErrorMessage ?? "";
         ErrorText.Visibility = model.ErrorMessage is null ? Visibility.Collapsed : Visibility.Visible;
 
@@ -140,17 +153,43 @@ public sealed partial class TimerScreen : UserControl
         var status = model.TimerStatus(SpeedTimer.Now);
         var showsDeleted = status.IsIdle && model.LastSolve?.Deleted == true;
 
-        TimeText.Text = status switch
-        {
-            { IsRunning: true } or { IsHolding: true } => status.Text,
-            _ => model.LastSolve?.Text ?? status.Text,
-        };
-        TimeText.TextDecorations = showsDeleted ? TextDecorations.Strikethrough : TextDecorations.None;
-        TimeText.Foreground = Brush(
+        var timing = status.IsRunning || status.IsHolding;
+        var solve = timing ? null : model.LastSolve;
+        // The normal layout shows the penalty in the time (14.34+, DNF); the mini one has a badge for it.
+        TimeText.Text = solve?.Text ?? status.Text;
+        MiniTimeText.Text = solve?.TimeText ?? status.Text;
+
+        var decorations = showsDeleted ? TextDecorations.Strikethrough : TextDecorations.None;
+        var color = Brush(
             showsDeleted ? "TextFillColorSecondaryBrush"
             : !status.IsHolding ? "TextFillColorPrimaryBrush"
             : status.Ready ? "SystemFillColorSuccessBrush"
             : "SystemFillColorCriticalBrush");
+        foreach (var text in new[] { TimeText, MiniTimeText })
+        {
+            text.TextDecorations = decorations;
+            text.Foreground = color;
+        }
+    }
+
+    /// <summary>Mini layout: the last solve's status (OK, +2, DNF, DELETED) while idle.</summary>
+    private void RenderBadge(Solve? solve)
+    {
+        MiniBadge.Visibility = solve is null ? Visibility.Collapsed : Visibility.Visible;
+        if (solve is null)
+        {
+            return;
+        }
+        var (title, key) = solve switch
+        {
+            { Deleted: true } => ("DELETED", "TextFillColorSecondaryBrush"),
+            { Penalty: Penalty.PlusTwo } => ("+2", "SystemFillColorCautionBrush"),
+            { Penalty: Penalty.Dnf } => ("DNF", "SystemFillColorCriticalBrush"),
+            _ => ("OK", "SystemFillColorSuccessBrush"),
+        };
+        MiniBadgeText.Text = title;
+        MiniBadgeText.Foreground = Brush(key);
+        MiniBadge.BorderBrush = Brush(key);
     }
 
     private static void SetActive(Button button, bool active) =>
@@ -173,7 +212,13 @@ public sealed partial class TimerScreen : UserControl
     /// <summary>Sidebar when there's room; otherwise the timer or the stats, with a tab bar.</summary>
     private void ApplyLayout()
     {
-        if (showsSidebar)
+        MiniLayout.Visibility = IsMini ? Visibility.Visible : Visibility.Collapsed;
+        if (IsMini)
+        {
+            TimerArea.Visibility = Divider.Visibility = Stats.Visibility = TabBar.Visibility = Visibility.Collapsed;
+            SidebarColumn.Width = new GridLength(0);
+        }
+        else if (showsSidebar)
         {
             TimerArea.Visibility = Visibility.Visible;
             Divider.Visibility = Visibility.Visible;
@@ -235,23 +280,27 @@ public sealed partial class TimerScreen : UserControl
             return;
         }
         isSwappingScramble = true;
-        await Animate(toOffset: 600, toOpacity: 0, TimeSpan.FromMilliseconds(140),
+        var (text, transform) = IsMini ? (MiniScrambleText, MiniScrambleOffset) : (ScrambleText, ScrambleOffset);
+        var distance = IsMini ? 300 : 600;
+        await Animate(text, transform, toOffset: distance, toOpacity: 0, TimeSpan.FromMilliseconds(140),
             new ExponentialEase { EasingMode = EasingMode.EaseIn, Exponent = 2 });
         model.SkipScramble();
-        ScrambleOffset.X = -80;
-        ScrambleText.Opacity = 0.75;
-        await Animate(toOffset: 0, toOpacity: 1, TimeSpan.FromMilliseconds(350),
+        transform.X = -80;
+        text.Opacity = 0.75;
+        await Animate(text, transform, toOffset: 0, toOpacity: 1, TimeSpan.FromMilliseconds(350),
             new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.2 });
         isSwappingScramble = false;
     }
 
-    private Task Animate(double toOffset, double toOpacity, TimeSpan duration, EasingFunctionBase easing)
+    private static Task Animate(
+        TextBlock text, TranslateTransform transform, double toOffset, double toOpacity, TimeSpan duration,
+        EasingFunctionBase easing)
     {
         var offset = new DoubleAnimation { To = toOffset, Duration = duration, EasingFunction = easing };
-        Storyboard.SetTarget(offset, ScrambleOffset);
+        Storyboard.SetTarget(offset, transform);
         Storyboard.SetTargetProperty(offset, "X");
         var opacity = new DoubleAnimation { To = toOpacity, Duration = duration, EasingFunction = easing };
-        Storyboard.SetTarget(opacity, ScrambleText);
+        Storyboard.SetTarget(opacity, text);
         Storyboard.SetTargetProperty(opacity, "Opacity");
 
         var storyboard = new Storyboard { Children = { offset, opacity } };
@@ -260,12 +309,34 @@ public sealed partial class TimerScreen : UserControl
         {
             // Keep the final values once the storyboard lets go of them.
             storyboard.Stop();
-            ScrambleOffset.X = toOffset;
-            ScrambleText.Opacity = toOpacity;
+            transform.X = toOffset;
+            text.Opacity = toOpacity;
             done.SetResult();
         };
         storyboard.Begin();
         return done.Task;
+    }
+
+    private void MiniLayout_PointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || IsWithin(e.OriginalSource, MiniScrambleHost))
+        {
+            return;
+        }
+        e.Handled = true;
+        WindowDragRequested?.Invoke();
+    }
+
+    private static bool IsWithin(object source, DependencyObject ancestor)
+    {
+        for (var node = source as DependencyObject; node is not null; node = VisualTreeHelper.GetParent(node))
+        {
+            if (node == ancestor)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     // MARK: Keyboard
@@ -291,7 +362,7 @@ public sealed partial class TimerScreen : UserControl
             return;
         }
 
-        // Solve shortcuts (Cmd on the Mac): they work from any tab.
+        // Solve and view shortcuts (Cmd on the Mac): they work from any tab and in both layouts.
         if (IsControlDown() && !IsTiming)
         {
             e.Handled = true;
@@ -302,6 +373,8 @@ public sealed partial class TimerScreen : UserControl
                 case VirtualKey.Number2 or VirtualKey.NumberPad2: model.TogglePenalty(Penalty.PlusTwo); break;
                 case VirtualKey.Number3 or VirtualKey.NumberPad3: model.TogglePenalty(Penalty.Dnf); break;
                 case VirtualKey.Delete or VirtualKey.Back: model.DeleteLastSolve(); break;
+                case VirtualKey.I: model.IsMiniMode = true; break;
+                case VirtualKey.O: model.IsMiniMode = false; break;
                 default: e.Handled = false; break;
             }
             if (e.Handled)
