@@ -31,6 +31,13 @@ public sealed record SyncResult(int Pushed, int Pulled);
 /// <param name="State"><c>idle</c>, <c>holding</c>, <c>running</c> or <c>stopped</c> (waiting for release).</param>
 /// <param name="Ready">Held long enough that releasing starts the timer.</param>
 /// <param name="ElapsedMs">Time so far while running.</param>
+/// <param name="Text"><paramref name="ElapsedMs"/> formatted (<c>0.00</c> when not running), for the running display.</param>
 /// <param name="StoppedMs">After <see cref="SpeedTimer.Press"/>: the solve time, if that press stopped the timer.</param>
 /// <param name="Started">After <see cref="SpeedTimer.Release"/>: whether that release started the timer.</param>
-public sealed record TimerStatus(string State, bool Ready, int? ElapsedMs, int? StoppedMs, bool? Started);
+public sealed record TimerStatus(string State, bool Ready, int? ElapsedMs, string Text, int? StoppedMs, bool? Started)
+{
+    public bool IsIdle => State == "idle";
+    public bool IsHolding => State == "holding";
+    public bool IsRunning => State == "running";
+    public bool IsStopped => State == "stopped";
+}

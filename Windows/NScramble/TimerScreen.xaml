@@ -1,0 +1,133 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The main screen (as App/Sources/TimerScreen.swift): scramble, time and last-solve actions, with the stats
+     beside them when there's room, otherwise one at a time with a tab bar. Keyboard-driven: the screen itself
+     holds focus (buttons never take it), and Space drives the timer. -->
+<UserControl
+    x:Class="NScramble.TimerScreen"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:NScramble"
+    IsTabStop="True"
+    UseSystemFocusVisuals="False"
+    Loaded="Screen_Loaded"
+    PreviewKeyDown="Screen_PreviewKeyDown"
+    PreviewKeyUp="Screen_PreviewKeyUp">
+
+    <UserControl.Resources>
+        <!-- Everything but the time fades out while timing. -->
+        <ScalarTransition x:Key="Fade" Duration="0:0:0.15" />
+    </UserControl.Resources>
+
+    <Grid x:Name="Root" Background="Transparent" SizeChanged="Root_SizeChanged">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition x:Name="DividerColumn" Width="Auto" />
+            <ColumnDefinition x:Name="SidebarColumn" Width="280" />
+        </Grid.ColumnDefinitions>
+
+        <Grid x:Name="TimerArea" Padding="32">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Click for a new scramble. The outer element fades while timing, the inner one slides. -->
+            <Border
+                x:Name="ScrambleHost"
+                VerticalAlignment="Center"
+                HorizontalAlignment="Center"
+                Background="Transparent"
+                OpacityTransition="{StaticResource Fade}"
+                ToolTipService.ToolTip="New scramble (Ctrl+→)"
+                Tapped="Scramble_Tapped">
+                <TextBlock
+                    x:Name="ScrambleText"
+                    FontFamily="{StaticResource MonoFont}"
+                    FontSize="26"
+                    LineHeight="38"
+                    TextAlignment="Center"
+                    TextWrapping="Wrap"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}">
+                    <TextBlock.RenderTransform>
+                        <TranslateTransform x:Name="ScrambleOffset" />
+                    </TextBlock.RenderTransform>
+                </TextBlock>
+            </Border>
+
+            <!-- Shrinks to fit rather than clipping a long time in a narrow window. -->
+            <Viewbox Grid.Row="1" StretchDirection="DownOnly" HorizontalAlignment="Center">
+                <TextBlock
+                    x:Name="TimeText"
+                    Text="0.00"
+                    FontFamily="{StaticResource MonoFont}"
+                    FontSize="120"
+                    FontWeight="Light" />
+            </Viewbox>
+
+            <StackPanel
+                x:Name="Footer"
+                Grid.Row="2"
+                Margin="0,24,0,0"
+                Spacing="16"
+                VerticalAlignment="Top"
+                OpacityTransition="{StaticResource Fade}">
+                <StackPanel x:Name="SolveActions" Orientation="Horizontal" Spacing="20" HorizontalAlignment="Center">
+                    <Button x:Name="OkButton" Content="OK" FontSize="17" Style="{StaticResource PlainButton}"
+                            ToolTipService.ToolTip="OK (Ctrl+1)" Click="Ok_Click" />
+                    <Button x:Name="PlusTwoButton" Content="+2" FontSize="17" Style="{StaticResource PlainButton}"
+                            ToolTipService.ToolTip="+2 (Ctrl+2)" Click="PlusTwo_Click" />
+                    <Button x:Name="DnfButton" Content="DNF" FontSize="17" Style="{StaticResource PlainButton}"
+                            ToolTipService.ToolTip="DNF (Ctrl+3)" Click="Dnf_Click" />
+                    <Button x:Name="DeleteButton" Content="Delete" FontSize="17" Style="{StaticResource PlainButton}"
+                            ToolTipService.ToolTip="Delete (Ctrl+Delete)" Click="Delete_Click" />
+                </StackPanel>
+                <TextBlock
+                    x:Name="ErrorText"
+                    FontSize="12"
+                    TextAlignment="Center"
+                    TextWrapping="Wrap"
+                    Foreground="{ThemeResource SystemFillColorCriticalBrush}" />
+            </StackPanel>
+        </Grid>
+
+        <Border
+            x:Name="Divider"
+            Grid.Column="1"
+            Width="1"
+            Background="{ThemeResource DividerStrokeColorDefaultBrush}"
+            OpacityTransition="{StaticResource Fade}" />
+
+        <local:StatsPanel
+            x:Name="Stats"
+            Grid.Column="2"
+            OpacityTransition="{StaticResource Fade}" />
+
+        <!-- Narrow windows: one section at a time. Hidden while timing. -->
+        <Grid
+            x:Name="TabBar"
+            Grid.Row="1"
+            Grid.ColumnSpan="3"
+            Visibility="Collapsed"
+            OpacityTransition="{StaticResource Fade}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border Grid.ColumnSpan="2" Height="1" VerticalAlignment="Top"
+                    Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+            <Button x:Name="TimerTabButton" Style="{StaticResource PlainButton}" HorizontalAlignment="Stretch"
+                    MinHeight="52" ToolTipService.ToolTip="Timer" Click="TimerTab_Click">
+                <FontIcon Glyph="&#xE916;" FontSize="20" />
+            </Button>
+            <Button x:Name="StatsTabButton" Grid.Column="1" Style="{StaticResource PlainButton}"
+                    HorizontalAlignment="Stretch" MinHeight="52" ToolTipService.ToolTip="Stats" Click="StatsTab_Click">
+                <FontIcon Glyph="&#xE9D2;" FontSize="20" />
+            </Button>
+        </Grid>
+    </Grid>
+</UserControl>

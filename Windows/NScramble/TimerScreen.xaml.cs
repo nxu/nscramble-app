@@ -1,0 +1,349 @@
+using Microsoft.UI.Input;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
+using NScramble.Core;
+using Windows.System;
+using Windows.UI.Core;
+using Windows.UI.Text;
+
+namespace NScramble;
+
+public sealed partial class TimerScreen : UserControl
+{
+    /// <summary>The stats sidebar shows when the window is at least this wide (timer area + 280 sidebar).</summary>
+    private const double SidebarMinWidth = 480 + 280;
+
+    private enum Tab { Timer, Stats }
+
+    private AppModel? model;
+    private Tab tab = Tab.Timer;
+    private bool showsSidebar = true;
+    private bool isSwappingScramble;
+    private bool isRendering;
+    private readonly DispatcherTimer dayTimer = new() { Interval = TimeSpan.FromSeconds(30) };
+    private DateTime shownDay = DateTime.Today;
+    private StatsSummary? renderedStats;
+    private IReadOnlyList<Solve>? renderedSolves;
+    private DateTime renderedDay;
+
+    public TimerScreen()
+    {
+        InitializeComponent();
+        // Recompute the stats when the day changes; keep the date header current.
+        dayTimer.Tick += (_, _) =>
+        {
+            if (DateTime.Today != shownDay)
+            {
+                shownDay = DateTime.Today;
+                model?.RefreshStats();
+            }
+        };
+    }
+
+    internal AppModel? Model
+    {
+        get => model;
+        set
+        {
+            if (model is not null)
+            {
+                model.Changed -= Render;
+                model.NewScrambleRequested -= AnimateNewScramble;
+            }
+            model = value;
+            if (model is not null)
+            {
+                model.Changed += Render;
+                model.NewScrambleRequested += AnimateNewScramble;
+                Render();
+            }
+        }
+    }
+
+    private bool IsTiming => model?.IsTiming == true;
+
+    /// <summary>Whether the timer is on screen (keyboard input only drives it then).</summary>
+    private bool ShowsTimer => showsSidebar || tab == Tab.Timer;
+
+    private void Screen_Loaded(object sender, RoutedEventArgs e)
+    {
+        Focus(FocusState.Programmatic);
+        dayTimer.Start();
+    }
+
+    /// <summary>Gives focus back to the screen, e.g. after a click elsewhere.</summary>
+    internal void Refocus() => Focus(FocusState.Programmatic);
+
+    // MARK: Rendering
+
+    private void Render()
+    {
+        if (model is null)
+        {
+            return;
+        }
+        var timing = model.IsTiming;
+        var idle = model.Timer.IsIdle;
+
+        ScrambleText.Text = model.Scramble?.Scramble ?? "…";
+        foreach (var element in new UIElement[] { ScrambleHost, Footer, Divider, Stats, TabBar })
+        {
+            element.Opacity = timing ? 0 : 1;
+            element.IsHitTestVisible = !timing;
+        }
+
+        var solve = idle ? model.LastSolve : null;
+        SolveActions.Visibility = solve is null ? Visibility.Collapsed : Visibility.Visible;
+        if (solve is not null)
+        {
+            SetActive(OkButton, solve.Penalty == Penalty.None && !solve.Deleted);
+            SetActive(PlusTwoButton, solve.Penalty == Penalty.PlusTwo && !solve.Deleted);
+            SetActive(DnfButton, solve.Penalty == Penalty.Dnf && !solve.Deleted);
+            SetActive(DeleteButton, solve.Deleted);
+        }
+        ErrorText.Text = model.ErrorMessage ?? "";
+        ErrorText.Visibility = model.ErrorMessage is null ? Visibility.Collapsed : Visibility.Visible;
+
+        // Rebuilt only when the stats change (RefreshStats replaces them) or the day does.
+        if (!ReferenceEquals(model.Stats, renderedStats) || !ReferenceEquals(model.TodaysSolves, renderedSolves)
+            || renderedDay != DateTime.Today)
+        {
+            (renderedStats, renderedSolves, renderedDay) = (model.Stats, model.TodaysSolves, DateTime.Today);
+            Stats.Update(model.Stats, model.TodaysSolves, DateTime.Now);
+        }
+        RenderTime();
+
+        // Redraw every frame while timing, for the running time and the hold color.
+        if (timing && !isRendering)
+        {
+            CompositionTarget.Rendering += OnFrame;
+            isRendering = true;
+        }
+        else if (!timing && isRendering)
+        {
+            CompositionTarget.Rendering -= OnFrame;
+            isRendering = false;
+        }
+    }
+
+    private void OnFrame(object? sender, object e) => RenderTime();
+
+    private void RenderTime()
+    {
+        if (model is null)
+        {
+            return;
+        }
+        var status = model.TimerStatus(SpeedTimer.Now);
+        var showsDeleted = status.IsIdle && model.LastSolve?.Deleted == true;
+
+        TimeText.Text = status switch
+        {
+            { IsRunning: true } or { IsHolding: true } => status.Text,
+            _ => model.LastSolve?.Text ?? status.Text,
+        };
+        TimeText.TextDecorations = showsDeleted ? TextDecorations.Strikethrough : TextDecorations.None;
+        TimeText.Foreground = Brush(
+            showsDeleted ? "TextFillColorSecondaryBrush"
+            : !status.IsHolding ? "TextFillColorPrimaryBrush"
+            : status.Ready ? "SystemFillColorSuccessBrush"
+            : "SystemFillColorCriticalBrush");
+    }
+
+    private static void SetActive(Button button, bool active) =>
+        button.Foreground = Brush(active ? "TextFillColorPrimaryBrush" : "TextFillColorTertiaryBrush");
+
+    private static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
+
+    // MARK: Layout
+
+    private void Root_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var wide = e.NewSize.Width >= SidebarMinWidth;
+        if (wide != showsSidebar)
+        {
+            showsSidebar = wide;
+            ApplyLayout();
+        }
+    }
+
+    /// <summary>Sidebar when there's room; otherwise the timer or the stats, with a tab bar.</summary>
+    private void ApplyLayout()
+    {
+        if (showsSidebar)
+        {
+            TimerArea.Visibility = Visibility.Visible;
+            Divider.Visibility = Visibility.Visible;
+            SidebarColumn.Width = new GridLength(280);
+            Grid.SetColumn(Stats, 2);
+            Grid.SetColumnSpan(Stats, 1);
+            Stats.Visibility = Visibility.Visible;
+            Stats.MaxWidth = double.PositiveInfinity;
+            TabBar.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            TimerArea.Visibility = tab == Tab.Timer ? Visibility.Visible : Visibility.Collapsed;
+            Divider.Visibility = Visibility.Collapsed;
+            SidebarColumn.Width = new GridLength(0);
+            Grid.SetColumn(Stats, 0);
+            Grid.SetColumnSpan(Stats, 3);
+            Stats.Visibility = tab == Tab.Stats ? Visibility.Visible : Visibility.Collapsed;
+            Stats.MaxWidth = 320;
+            TabBar.Visibility = Visibility.Visible;
+            TimerTabButton.Foreground = Brush(tab == Tab.Timer ? "TextFillColorPrimaryBrush" : "TextFillColorTertiaryBrush");
+            StatsTabButton.Foreground = Brush(tab == Tab.Stats ? "TextFillColorPrimaryBrush" : "TextFillColorTertiaryBrush");
+        }
+    }
+
+    private void TimerTab_Click(object sender, RoutedEventArgs e) => SelectTab(Tab.Timer);
+
+    private void StatsTab_Click(object sender, RoutedEventArgs e) => SelectTab(Tab.Stats);
+
+    private void SelectTab(Tab selected)
+    {
+        tab = selected;
+        ApplyLayout();
+        Refocus();
+    }
+
+    // MARK: Actions
+
+    private void Ok_Click(object sender, RoutedEventArgs e) => model?.MarkLastSolveOk();
+
+    private void PlusTwo_Click(object sender, RoutedEventArgs e) => model?.TogglePenalty(Penalty.PlusTwo);
+
+    private void Dnf_Click(object sender, RoutedEventArgs e) => model?.TogglePenalty(Penalty.Dnf);
+
+    private void Delete_Click(object sender, RoutedEventArgs e) => model?.DeleteLastSolve();
+
+    private void Scramble_Tapped(object sender, TappedRoutedEventArgs e)
+    {
+        AnimateNewScramble();
+        Refocus();
+    }
+
+    /// <summary>Slides the current scramble out to the right, then slides the new one in from the left.</summary>
+    private async void AnimateNewScramble()
+    {
+        // One swap at a time; a request during the animation is dropped.
+        if (model is null || isSwappingScramble || !model.Timer.IsIdle)
+        {
+            return;
+        }
+        isSwappingScramble = true;
+        await Animate(toOffset: 600, toOpacity: 0, TimeSpan.FromMilliseconds(140),
+            new ExponentialEase { EasingMode = EasingMode.EaseIn, Exponent = 2 });
+        model.SkipScramble();
+        ScrambleOffset.X = -80;
+        ScrambleText.Opacity = 0.75;
+        await Animate(toOffset: 0, toOpacity: 1, TimeSpan.FromMilliseconds(350),
+            new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.2 });
+        isSwappingScramble = false;
+    }
+
+    private Task Animate(double toOffset, double toOpacity, TimeSpan duration, EasingFunctionBase easing)
+    {
+        var offset = new DoubleAnimation { To = toOffset, Duration = duration, EasingFunction = easing };
+        Storyboard.SetTarget(offset, ScrambleOffset);
+        Storyboard.SetTargetProperty(offset, "X");
+        var opacity = new DoubleAnimation { To = toOpacity, Duration = duration, EasingFunction = easing };
+        Storyboard.SetTarget(opacity, ScrambleText);
+        Storyboard.SetTargetProperty(opacity, "Opacity");
+
+        var storyboard = new Storyboard { Children = { offset, opacity } };
+        var done = new TaskCompletionSource();
+        storyboard.Completed += (_, _) =>
+        {
+            // Keep the final values once the storyboard lets go of them.
+            storyboard.Stop();
+            ScrambleOffset.X = toOffset;
+            ScrambleText.Opacity = toOpacity;
+            done.SetResult();
+        };
+        storyboard.Begin();
+        return done.Task;
+    }
+
+    // MARK: Keyboard
+
+    private static bool IsControlDown() =>
+        InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
+
+    private void Screen_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (model is null)
+        {
+            return;
+        }
+        var timer = model.Timer;
+        if (timer.IsRunning)
+        {
+            // Any key stops the timer; Esc records a DNF. Repeats of the key that started it are swallowed.
+            if (!e.KeyStatus.WasKeyDown)
+            {
+                model.Press(e.Key == VirtualKey.Escape ? Penalty.Dnf : Penalty.None);
+            }
+            e.Handled = true;
+            return;
+        }
+
+        // Solve shortcuts (Cmd on the Mac): they work from any tab.
+        if (IsControlDown() && !IsTiming)
+        {
+            e.Handled = true;
+            switch (e.Key)
+            {
+                case VirtualKey.Right: model.RequestNewScramble(); break;
+                case VirtualKey.Number1 or VirtualKey.NumberPad1: model.MarkLastSolveOk(); break;
+                case VirtualKey.Number2 or VirtualKey.NumberPad2: model.TogglePenalty(Penalty.PlusTwo); break;
+                case VirtualKey.Number3 or VirtualKey.NumberPad3: model.TogglePenalty(Penalty.Dnf); break;
+                case VirtualKey.Delete or VirtualKey.Back: model.DeleteLastSolve(); break;
+                default: e.Handled = false; break;
+            }
+            if (e.Handled)
+            {
+                return;
+            }
+        }
+
+        // Stats tab: leave keys alone (the timer can't be running there; the tab bar hides while timing).
+        if (!(ShowsTimer || IsTiming || timer.IsStopped))
+        {
+            return;
+        }
+        var isSpace = e.Key == VirtualKey.Space;
+        if (e.KeyStatus.WasKeyDown)
+        {
+            e.Handled = isSpace;
+            return;
+        }
+        if (e.Key == VirtualKey.Escape && timer.IsHolding)
+        {
+            model.CancelHold();
+            e.Handled = true;
+            return;
+        }
+        if (isSpace)
+        {
+            model.Press();
+            e.Handled = true;
+        }
+    }
+
+    private void Screen_PreviewKeyUp(object sender, KeyRoutedEventArgs e)
+    {
+        if (model is null || !(ShowsTimer || IsTiming || model.Timer.IsStopped))
+        {
+            return;
+        }
+        if (e.Key == VirtualKey.Space || model.Timer.IsStopped)
+        {
+            model.Release();
+            e.Handled = true;
+        }
+    }
+}

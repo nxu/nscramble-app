@@ -41,7 +41,7 @@ try
         Check("timer holds", timer.Press(100).State == "holding");
         Check("timer ready", timer.Status(100.4).Ready);
         Check("timer starts", timer.Release(100.5).Started == true);
-        Check("timer runs", timer.Status(101.5).ElapsedMs == 1000);
+        Check("timer runs", timer.Status(101.5) is { ElapsedMs: 1000, Text: "1.00", IsRunning: true });
         var stopped = timer.Press(110.5);
         Check("timer stops", stopped is { State: "stopped", StoppedMs: 10000 }, stopped.ToString());
         Check("timer idles", timer.Release(111).State == "idle");

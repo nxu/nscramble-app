@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="NScramble.StatsPanel"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Scrolls when the window is too short; centered vertically when it fits (Frame is at least as tall
+         as the viewport, see SizeChanged). -->
+    <ScrollViewer
+        x:Name="Scroller"
+        IsTabStop="False"
+        AllowFocusOnInteraction="False"
+        VerticalScrollBarVisibility="Auto"
+        SizeChanged="Scroller_SizeChanged">
+        <Grid x:Name="Frame">
+            <Grid
+                x:Name="Table"
+                Padding="28"
+                ColumnSpacing="20"
+                RowSpacing="10"
+                VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+            </Grid>
+        </Grid>
+    </ScrollViewer>
+</UserControl>

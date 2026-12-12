@@ -1,4 +1,5 @@
 import Foundation
+import StatsKit
 import Synchronization
 import TimerKit
 
@@ -19,6 +20,8 @@ struct TimerStatus: Codable, Equatable {
     let ready: Bool
     /// Time so far while running.
     let elapsedMs: Int?
+    /// `elapsedMs` formatted (`0.00` when not running), for the running display.
+    let text: String
     /// From ns_timer_press: the solve time, if this press stopped the timer.
     let stoppedMs: Int?
     /// From ns_timer_release: whether this release started the timer.
@@ -33,6 +36,7 @@ struct TimerStatus: Codable, Equatable {
         }
         ready = timer.isReady(at: time)
         elapsedMs = timer.elapsedMilliseconds(at: time)
+        text = TimeFormat.string(ms: elapsedMs ?? 0)
         self.stoppedMs = stoppedMs
         self.started = started
     }

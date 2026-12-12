@@ -156,13 +156,14 @@ extension HandleResponse: Decodable {
         defer { _ = try? ok(Bool.self) { ns_close(timer) } }
 
         let holding = try ok(TimerStatus.self) { ns_timer_press(timer, 10) }
-        #expect(holding.state == "holding" && !holding.ready && holding.stoppedMs == nil)
+        #expect(holding.state == "holding" && !holding.ready && holding.stoppedMs == nil && holding.text == "0.00")
         #expect(try ok(TimerStatus.self) { ns_timer_status(timer, 10.2) }.ready == false)
         #expect(try ok(TimerStatus.self) { ns_timer_status(timer, 10.3) }.ready == true)
 
         let started = try ok(TimerStatus.self) { ns_timer_release(timer, 10.5) }
         #expect(started.state == "running" && started.started == true)
-        #expect(try ok(TimerStatus.self) { ns_timer_status(timer, 11.5) }.elapsedMs == 1000)
+        let running = try ok(TimerStatus.self) { ns_timer_status(timer, 71.5) }
+        #expect(running.elapsedMs == 61000 && running.text == "1:01.00")
 
         let stopped = try ok(TimerStatus.self) { ns_timer_press(timer, 22.75) }
         #expect(stopped.state == "stopped" && stopped.stoppedMs == 12250)
