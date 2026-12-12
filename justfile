@@ -1,4 +1,4 @@
-packages := "ScrambleKit StatsKit Storage TimerKit"
+packages := "NScrambleCore ScrambleKit StatsKit Storage TimerKit"
 ipad := "iPad (A16)"
 iphone := "iPhone 17"
 bundle_id := "hu.nxu.nscramble"
@@ -14,6 +14,39 @@ test:
         echo "== $p"
         (cd Packages/$p && swift test)
     done
+
+# Windows (run from WSL; drives swift.exe/MSVC through interop): build the static SQLite GRDB links against
+win-sqlite:
+    Windows/scripts/build-sqlite.sh
+
+# Windows: run all Swift package tests with the Windows toolchain
+win-test: win-sqlite
+    #!/usr/bin/env bash
+    set -euo pipefail
+    sqlite="$(wslpath -w Windows/.build/sqlite)"
+    for p in {{packages}}; do
+        echo "== $p"
+        (cd Packages/$p && swift.exe test -Xcc "-I$sqlite\\include" -Xlinker "/LIBPATH:$sqlite\\lib")
+    done
+
+# Windows: build the Swift core DLL (Packages/NScrambleCore) and stage it for the app
+win-core config="release":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd Packages/NScrambleCore
+    swift.exe build -c {{config}} --product NScrambleCore
+    bin="$(wslpath "$(swift.exe build -c {{config}} --show-bin-path | tr -d '\r')")"
+    mkdir -p ../../Windows/.build/native
+    cp "$bin/NScrambleCore.dll" ../../Windows/.build/native/
+
+# Windows: build the WinUI app
+win-build config="Debug": win-core
+    dotnet.exe build "$(wslpath -w Windows/NScramble/NScramble.csproj)" -c {{config}} -p:Platform=x64
+
+# Windows: build and launch the WinUI app
+win-run config="Debug": (win-build config)
+    @# Start-Process detaches fully; through WSL interop, `&` or `cmd /c start` keep the recipe waiting on the app.
+    powershell.exe -NoProfile -Command "Start-Process -FilePath '$(wslpath -w Windows/NScramble/bin/x64/{{config}}/net10.0-windows10.0.22621.0/win-x64/NScramble.exe)'"
 
 # Regenerate the cubing.js reference fixture used by ScrambleKit tests
 cubingjs-fixture:

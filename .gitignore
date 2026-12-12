@@ -7,3 +7,5 @@ DerivedData/
 xcuserdata/
 .direnv/
 dist/
+# Written by the Windows toolchain when building test resource bundles
+Packages/*/Info.plist

@@ -6,7 +6,10 @@
   outputs =
     { nixpkgs, ... }:
     let
-      forAllSystems = nixpkgs.lib.genAttrs [ "aarch64-darwin" ];
+      forAllSystems = nixpkgs.lib.genAttrs [
+        "aarch64-darwin"
+        "x86_64-linux"
+      ];
     in
     {
       devShells = forAllSystems (
@@ -15,13 +18,20 @@
           pkgs = nixpkgs.legacyPackages.${system};
         in
         {
-          # NoCC: keep Xcode's swift/clang/SDK instead of the nix stdenv toolchain.
+          # NoCC: keep the platform's own toolchain (Xcode on macOS; on x86_64-linux, which is WSL, the
+          # Windows Swift/MSVC/.NET toolchains called through interop) instead of the nix stdenv one.
           default = pkgs.mkShellNoCC {
-            packages = with pkgs; [
-              bun
-              just
-              xcodegen
-            ];
+            packages =
+              with pkgs;
+              [ just ]
+              ++ lib.optionals stdenv.hostPlatform.isDarwin [
+                bun
+                xcodegen
+              ]
+              ++ lib.optionals stdenv.hostPlatform.isLinux [
+                curl
+                python3
+              ];
           };
         }
       );
