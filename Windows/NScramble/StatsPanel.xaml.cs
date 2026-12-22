@@ -94,7 +94,7 @@ public sealed partial class StatsPanel : UserControl
         Table.Children.Add(element);
     }
 
-    private static TextBlock Text(string text, string brush = "TextFillColorPrimaryBrush") => new()
+    private TextBlock Text(string text, string brush = "TextFillColorPrimaryBrush") => new()
     {
         Text = text,
         FontFamily = (FontFamily)Application.Current.Resources["MonoFont"],
@@ -102,7 +102,7 @@ public sealed partial class StatsPanel : UserControl
         Foreground = Brush(brush),
     };
 
-    private static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
+    private Brush Brush(string key) => ThemeBrushes.Get(this, key);
 
     private void Scroller_SizeChanged(object sender, SizeChangedEventArgs e)
     {

@@ -3,10 +3,6 @@ using NScramble.Core;
 
 namespace NScramble;
 
-/// <summary>
-/// App state and actions, as in the Apple app's AppModel (App/Sources/AppModel.swift). Lives on the UI thread;
-/// raises <see cref="Changed"/> after anything the screen shows changes.
-/// </summary>
 /// <summary>Where syncing stands, for the sync card.</summary>
 internal abstract record SyncStatus
 {
@@ -16,6 +12,10 @@ internal abstract record SyncStatus
     public sealed record Failed(string Message) : SyncStatus;
 }
 
+/// <summary>
+/// App state and actions, as in the Apple app's AppModel (App/Sources/AppModel.swift). Lives on the UI thread;
+/// raises <see cref="Changed"/> after anything the screen shows changes.
+/// </summary>
 internal sealed class AppModel : IDisposable
 {
     /// <summary>The API key's entry in Credential Manager.</summary>
@@ -95,6 +95,22 @@ internal sealed class AppModel : IDisposable
     }
 
     public event Action? MiniModeChanged;
+
+    /// <summary>System, Light or Dark. Remembered.</summary>
+    public AppearanceMode Appearance
+    {
+        get => AppearanceModeExtensions.Parse(settings.Appearance);
+        set
+        {
+            if (Appearance == value)
+            {
+                return;
+            }
+            settings.Appearance = value.RawValue();
+            settings.Save();
+            Changed?.Invoke();
+        }
+    }
 
     public TimerStatus TimerStatus(double now) => timer.Status(now);
 

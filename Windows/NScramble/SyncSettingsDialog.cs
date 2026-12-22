@@ -1,7 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
-using Microsoft.UI.Xaml.Media;
 
 namespace NScramble;
 
@@ -14,10 +13,12 @@ internal sealed class SyncSettingsDialog : ContentDialog
     private readonly CheckBox autoSync;
     private readonly TextBlock error;
 
-    public SyncSettingsDialog(AppModel model, XamlRoot xamlRoot)
+    /// <param name="theme">The window's theme: dialogs live in a popup layer that doesn't inherit it.</param>
+    public SyncSettingsDialog(AppModel model, XamlRoot xamlRoot, ElementTheme theme)
     {
         this.model = model;
         XamlRoot = xamlRoot;
+        RequestedTheme = theme;
         Style = (Style)Application.Current.Resources["DefaultContentDialogStyle"];
         Title = "Sync";
         PrimaryButtonText = "Save";
@@ -49,7 +50,7 @@ internal sealed class SyncSettingsDialog : ContentDialog
         error = new TextBlock
         {
             TextWrapping = TextWrapping.Wrap,
-            Foreground = (Brush)Application.Current.Resources["SystemFillColorCriticalBrush"],
+            Foreground = ThemeBrushes.Get(theme, "SystemFillColorCriticalBrush"),
             Visibility = Visibility.Collapsed,
         };
         Content = new StackPanel { Spacing = 16, Width = 420, Children = { url, apiKey, autoSync, error } };

@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Windows.Graphics;
 
 namespace NScramble;
@@ -28,6 +29,8 @@ public sealed partial class MainWindow : Window
 
         Screen.Model = model;
         model.MiniModeChanged += ApplyMode;
+        model.Changed += RenderAppearance;
+        RenderAppearance();
         Screen.WindowDragRequested += BeginDrag;
         var firstActivation = true;
         Activated += (_, e) =>
@@ -110,8 +113,47 @@ public sealed partial class MainWindow : Window
                 AppWindow.Resize(new SizeInt32((int)(DefaultWidth * Scale), (int)(DefaultHeight * Scale)));
             }
         }
+        UpdateTitleBarInsets();
         Screen.Refocus();
     }
+
+    private AppearanceMode? renderedAppearance;
+
+    /// <summary>Applies the appearance setting to the content and the caption buttons; hides its button while timing.</summary>
+    private void RenderAppearance()
+    {
+        var mode = model.Appearance;
+        if (mode != renderedAppearance)
+        {
+            renderedAppearance = mode;
+            Root.RequestedTheme = mode.ElementTheme();
+            AppWindow.TitleBar.PreferredTheme = mode.TitleBarTheme();
+            AppearanceIcon.Glyph = mode.Glyph();
+            ToolTipService.SetToolTip(AppearanceButton, $"Appearance: {mode.Title()}");
+        }
+        var timing = model.IsTiming;
+        AppearanceButton.Opacity = timing ? 0 : 1;
+        AppearanceButton.IsHitTestVisible = !timing;
+    }
+
+    private void AppearanceButton_Click(object sender, RoutedEventArgs e)
+    {
+        model.Appearance = model.Appearance.Next();
+        Screen.Refocus();
+    }
+
+    /// <summary>
+    /// Keeps the appearance button left of the caption buttons, and the drag strip clear of both
+    /// (in mini mode there are no caption buttons: the button sits in the corner).
+    /// </summary>
+    private void UpdateTitleBarInsets()
+    {
+        var captions = model.IsMiniMode ? 4 : AppWindow.TitleBar.RightInset / Scale;
+        AppearanceButton.Margin = new Thickness(0, 0, captions, 0);
+        TitleBar.Margin = new Thickness(0, 0, captions + AppearanceButton.Width, 0);
+    }
+
+    private void Root_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateTitleBarInsets();
 
     /// <summary>
     /// Makes the content area exactly <paramref name="size"/>. With content extended into the (hidden) title bar,

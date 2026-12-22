@@ -9,9 +9,26 @@
         <MicaBackdrop />
     </Window.SystemBackdrop>
 
-    <Grid>
+    <Grid x:Name="Root" SizeChanged="Root_SizeChanged">
         <local:TimerScreen x:Name="Screen" />
-        <!-- Content runs under the title bar (like the Mac's hidden title bar); this strip is the drag area. -->
+        <!-- Content runs under the title bar (like the Mac's hidden title bar); this strip is the drag area.
+             Its right margin leaves room for the appearance button and the caption buttons. -->
         <Border x:Name="TitleBar" Height="32" VerticalAlignment="Top" Background="Transparent" />
+        <!-- Cycles System -> Light -> Dark, left of the caption buttons (top-right corner in mini mode). -->
+        <Button
+            x:Name="AppearanceButton"
+            Style="{StaticResource PlainButton}"
+            Width="40"
+            Height="32"
+            Padding="0"
+            HorizontalAlignment="Right"
+            VerticalAlignment="Top"
+            Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+            Click="AppearanceButton_Click">
+            <Button.OpacityTransition>
+                <ScalarTransition Duration="0:0:0.15" />
+            </Button.OpacityTransition>
+            <FontIcon x:Name="AppearanceIcon" FontSize="14" />
+        </Button>
     </Grid>
 </Window>

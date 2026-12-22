@@ -15,6 +15,9 @@ internal sealed class Settings
 
     public bool IsMiniMode { get; set; }
 
+    /// <summary>system, light or dark (see <see cref="AppearanceMode"/>).</summary>
+    public string? Appearance { get; set; }
+
     /// <summary>Base URL of the sync server, e.g. <c>https://sync.example.com</c>. (The API key is in Credential Manager.)</summary>
     public string? SyncUrl { get; set; }
 

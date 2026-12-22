@@ -1,6 +1,5 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 
 namespace NScramble;
 
@@ -34,7 +33,7 @@ public sealed partial class SyncCard : UserControl
             _ => ("", "TextFillColorTertiaryBrush"),
         };
         StatusText.Text = text;
-        StatusText.Foreground = (Brush)Application.Current.Resources[brush];
+        StatusText.Foreground = ThemeBrushes.Get(this, brush);
     }
 
     private void SyncButton_Click(object sender, RoutedEventArgs e) => SyncNowClicked?.Invoke();

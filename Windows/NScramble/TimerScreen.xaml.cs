@@ -42,6 +42,13 @@ public sealed partial class TimerScreen : UserControl
             Refocus();
         };
         Sync.SettingsClicked += ShowSyncSettings;
+        // Colors set from code don't follow a theme change on their own.
+        ActualThemeChanged += (_, _) =>
+        {
+            renderedStats = null;
+            ApplyLayout();
+            Render();
+        };
         // Recompute the stats when the day changes; keep the date header current.
         dayTimer.Tick += (_, _) =>
         {
@@ -202,10 +209,10 @@ public sealed partial class TimerScreen : UserControl
         MiniBadge.BorderBrush = Brush(key);
     }
 
-    private static void SetActive(Button button, bool active) =>
+    private void SetActive(Button button, bool active) =>
         button.Foreground = Brush(active ? "TextFillColorPrimaryBrush" : "TextFillColorTertiaryBrush");
 
-    private static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
+    private Brush Brush(string key) => ThemeBrushes.Get(this, key);
 
     // MARK: Layout
 
@@ -284,7 +291,7 @@ public sealed partial class TimerScreen : UserControl
         }
         isShowingSyncSettings = true;
         model.CancelHold();
-        await new SyncSettingsDialog(model, XamlRoot).ShowAsync();
+        await new SyncSettingsDialog(model, XamlRoot, ActualTheme).ShowAsync();
         isShowingSyncSettings = false;
         Refocus();
     }
