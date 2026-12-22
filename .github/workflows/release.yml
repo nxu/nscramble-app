@@ -1,6 +1,6 @@
 name: Release
 
-# Tag a version (1.2.3 or v1.2.3) to build the Mac and iOS apps and attach them to a GitHub release.
+# Tag a version (1.2.3 or v1.2.3) to build the Mac, iOS and Windows apps and attach them to a GitHub release.
 on:
   push:
     tags: ["[0-9]+.[0-9]+.[0-9]+*", "v[0-9]+.[0-9]+.[0-9]+*"]
@@ -9,8 +9,28 @@ jobs:
   test:
     uses: ./.github/workflows/ci.yml
 
-  release:
+  windows:
     needs: test
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-windows
+      - name: Package the Windows app
+        env:
+          TAG: ${{ github.ref_name }}
+          BUILD: ${{ github.run_number }}
+        run: just win-package "${TAG#v}" "$BUILD"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*.zip
+          if-no-files-found: error
+
+  release:
+    needs: [test, windows]
     runs-on: macos-26
     permissions:
       contents: write
@@ -35,6 +55,10 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           BUILD: ${{ github.run_number }}
         run: nix develop -c just package-ios "$VERSION" "$BUILD"
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: dist
       - uses: softprops/action-gh-release@v2
         with:
           files: dist/*

@@ -1,0 +1,20 @@
+name: Set up the Windows build
+description: The tools the win-* recipes need on a Windows runner (Visual Studio and Python come with the image).
+
+runs:
+  using: composite
+  steps:
+    # Same Swift as locally. Its runtime DLLs end up on PATH too, as with the installer on a dev machine.
+    - uses: compnerd/gha-setup-swift@v0.5.1
+      with:
+        swift-version: swift-6.4.3-release
+        swift-build: 6.4.3-RELEASE
+    - uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: 10.0.x
+    - uses: taiki-e/install-action@v2
+      with:
+        tool: just
+    # GRDB's checkout has symlinks.
+    - shell: bash
+      run: git config --global core.symlinks true

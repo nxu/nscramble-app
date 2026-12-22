@@ -22,3 +22,19 @@ jobs:
         run: nix develop -c just build-mac
       - name: Build the iOS app (simulator)
         run: nix develop -c just build-ipad
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        # Git Bash: the win-* recipes run here as they do in WSL.
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-windows
+      - name: Package tests
+        run: just win-test
+      - name: Core DLL from C#
+        run: just win-check
+      - name: Build the Windows app
+        run: just win-build

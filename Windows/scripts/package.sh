@@ -18,7 +18,7 @@ if command -v cygpath >/dev/null; then
     winpath() { cygpath -w "$1"; }
     pypath() { cygpath -m "$1"; } # Windows Python: C:/... paths
     unixpath() { cygpath -u "$1"; }
-    python="$(command -v python3 || command -v python)"
+    python="$(command -v python || command -v python3)" # python3 may be the Microsoft Store stub
 else
     winpath() { wslpath -w "$1"; }
     pypath() { echo "$1"; }
