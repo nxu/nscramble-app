@@ -4,8 +4,8 @@ iphone := "iPhone 17"
 bundle_id := "hu.nxu.nscramble"
 
 # Windows recipes run in WSL (driving the Windows tools through interop) or in Git Bash on Windows (CI).
-win_path := if os() == "windows" { "cygpath -w" } else { "wslpath -w" }
-unix_path := if os() == "windows" { "cygpath -u" } else { "wslpath -u" }
+win_path := if os() == "windows" { "cygpath -aw" } else { "wslpath -aw" }
+unix_path := if os() == "windows" { "cygpath -au" } else { "wslpath -au" }
 # Git Bash would otherwise rewrite arguments such as /LIBPATH:... as paths.
 export MSYS_NO_PATHCONV := "1"
 

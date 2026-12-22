@@ -8,8 +8,8 @@ set -euo pipefail
 export MSYS_NO_PATHCONV=1
 
 if command -v cygpath >/dev/null; then
-    unixpath() { cygpath -u "$1"; }
-    pypath() { cygpath -m "$1"; } # Windows Python: C:/... paths
+    unixpath() { cygpath -au "$1"; }
+    pypath() { cygpath -am "$1"; } # Windows Python: C:/... paths
     python="$(command -v python || command -v python3)" # python3 may be the Microsoft Store stub
 else
     unixpath() { wslpath -u "$1"; }
