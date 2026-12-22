@@ -1,10 +1,21 @@
 #!/usr/bin/env bash
 # Builds a static sqlite3.lib for GRDB on Windows from the official amalgamation, with the options GRDB
-# expects there (FTS5, and WAL snapshots, which it only disables on Linux). Runs in WSL and drives the
-# Windows MSVC toolchain through interop.
+# expects there (FTS5, and WAL snapshots, which it only disables on Linux). Runs in WSL (driving the Windows
+# MSVC toolchain through interop) or in Git Bash on Windows (CI).
 #
 # Output: Windows/.build/sqlite/include/sqlite3.h and Windows/.build/sqlite/lib/sqlite3.lib
 set -euo pipefail
+export MSYS_NO_PATHCONV=1
+
+if command -v cygpath >/dev/null; then
+    unixpath() { cygpath -u "$1"; }
+    pypath() { cygpath -m "$1"; } # Windows Python: C:/... paths
+    python="$(command -v python3 || command -v python)"
+else
+    unixpath() { wslpath -u "$1"; }
+    pypath() { echo "$1"; }
+    python=python3
+fi
 
 version=3550000 # 3.55.0
 year=2026
@@ -24,15 +35,15 @@ mkdir -p "$src" "$out/include" "$out/lib"
 
 zip="$src/sqlite-amalgamation-$version.zip"
 curl -fsSL -o "$zip" "https://sqlite.org/$year/sqlite-amalgamation-$version.zip"
-actual="$(python3 -I -c 'import hashlib,sys; print(hashlib.sha3_256(open(sys.argv[1],"rb").read()).hexdigest())' "$zip")"
+actual="$("$python" -I -c 'import hashlib,sys; print(hashlib.sha3_256(open(sys.argv[1],"rb").read()).hexdigest())' "$(pypath "$zip")")"
 if [[ "$actual" != "$sha3" ]]; then
     echo "checksum mismatch for $zip: got $actual" >&2
     exit 1
 fi
-python3 -I -m zipfile -e "$zip" "$src"
+"$python" -I -m zipfile -e "$(pypath "$zip")" "$(pypath "$src")"
 amalgamation="$src/sqlite-amalgamation-$version"
 
-vswhere="/mnt/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+vswhere="$(unixpath 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe')"
 vs="$("$vswhere" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath | tr -d '\r')"
 [[ -n "$vs" ]] || { echo "no Visual Studio with the x64 C++ tools found" >&2; exit 1; }
 

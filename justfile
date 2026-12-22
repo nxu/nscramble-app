@@ -3,6 +3,12 @@ ipad := "iPad (A16)"
 iphone := "iPhone 17"
 bundle_id := "hu.nxu.nscramble"
 
+# Windows recipes run in WSL (driving the Windows tools through interop) or in Git Bash on Windows (CI).
+win_path := if os() == "windows" { "cygpath -w" } else { "wslpath -w" }
+unix_path := if os() == "windows" { "cygpath -u" } else { "wslpath -u" }
+# Git Bash would otherwise rewrite arguments such as /LIBPATH:... as paths.
+export MSYS_NO_PATHCONV := "1"
+
 default:
     @just --list
 
@@ -15,7 +21,7 @@ test:
         (cd Packages/$p && swift test)
     done
 
-# Windows (run from WSL; drives swift.exe/MSVC through interop): build the static SQLite GRDB links against
+# Windows: build the static SQLite GRDB links against
 win-sqlite:
     Windows/scripts/build-sqlite.sh
 
@@ -23,7 +29,7 @@ win-sqlite:
 win-test: win-sqlite
     #!/usr/bin/env bash
     set -euo pipefail
-    sqlite="$(wslpath -w Windows/.build/sqlite)"
+    sqlite="$({{win_path}} Windows/.build/sqlite)"
     for p in {{packages}}; do
         echo "== $p"
         (cd Packages/$p && swift.exe test -Xcc "-I$sqlite\\include" -Xlinker "/LIBPATH:$sqlite\\lib")
@@ -33,26 +39,30 @@ win-test: win-sqlite
 win-core config="release": win-sqlite
     #!/usr/bin/env bash
     set -euo pipefail
-    sqlite="$(wslpath -w Windows/.build/sqlite)"
+    sqlite="$({{win_path}} Windows/.build/sqlite)"
     cd Packages/NScrambleCore
     swift.exe build -c {{config}} --product NScrambleCore -Xcc "-I$sqlite\\include" -Xlinker "/LIBPATH:$sqlite\\lib"
-    bin="$(wslpath "$(swift.exe build -c {{config}} --show-bin-path | tr -d '\r')")"
+    bin="$({{unix_path}} "$(swift.exe build -c {{config}} --show-bin-path | tr -d '\r')")"
     mkdir -p ../../Windows/.build/native
     cp "$bin/NScrambleCore.dll" ../../Windows/.build/native/
 
 # Windows: end-to-end check of the core DLL from C#; pass a sync server to include sync
 # (e.g. `just win-check http://127.0.0.1:8788 dev-key-0123456789` with nscramble-server's `just run`)
 win-check url="" key="": win-core
-    dotnet.exe run --project "$(wslpath -w Windows/NScramble.Check/NScramble.Check.csproj)" -p:Platform=x64 -- {{url}} {{key}}
+    dotnet.exe run --project "$({{win_path}} Windows/NScramble.Check/NScramble.Check.csproj)" -p:Platform=x64 -- {{url}} {{key}}
 
 # Windows: build the WinUI app
 win-build config="Debug": win-core
-    dotnet.exe build "$(wslpath -w Windows/NScramble/NScramble.csproj)" -c {{config}} -p:Platform=x64
+    dotnet.exe build "$({{win_path}} Windows/NScramble/NScramble.csproj)" -c {{config}} -p:Platform=x64
 
 # Windows: build and launch the WinUI app
 win-run config="Debug": (win-build config)
     @# Start-Process detaches fully; through WSL interop, `&` or `cmd /c start` keep the recipe waiting on the app.
-    powershell.exe -NoProfile -Command "Start-Process -FilePath '$(wslpath -w Windows/NScramble/bin/x64/{{config}}/net10.0-windows10.0.22621.0/win-x64/NScramble.exe)'"
+    powershell.exe -NoProfile -Command "Start-Process -FilePath '$({{win_path}} Windows/NScramble/bin/x64/{{config}}/net10.0-windows10.0.22621.0/win-x64/NScramble.exe)'"
+
+# Windows: release build as a self-contained zip in dist/ (e.g. `just win-package 1.2.3 42`)
+win-package version build="1": (win-core "release")
+    Windows/scripts/package.sh {{version}} {{build}}
 
 # Regenerate the cubing.js reference fixture used by ScrambleKit tests
 cubingjs-fixture:
