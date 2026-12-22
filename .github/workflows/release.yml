@@ -16,14 +16,14 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-windows
       - name: Package the Windows app
         env:
           TAG: ${{ github.ref_name }}
           BUILD: ${{ github.run_number }}
         run: just win-package "${TAG#v}" "$BUILD"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: dist/*.zip
@@ -35,7 +35,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: maxim-lobanov/setup-xcode@v1
         with:
           xcode-version: latest-stable
@@ -55,11 +55,11 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
           BUILD: ${{ github.run_number }}
         run: nix develop -c just package-ios "$VERSION" "$BUILD"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: windows
           path: dist
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           files: dist/*
           generate_release_notes: true
