@@ -21,6 +21,16 @@
                 <Setter Property="AllowFocusOnInteraction" Value="False" />
                 <Setter Property="IsTabStop" Value="False" />
             </Style>
+
+            <!-- Bordered button that never takes keyboard focus (sync card). -->
+            <Style x:Key="CardButton" TargetType="Button" BasedOn="{StaticResource DefaultButtonStyle}">
+                <Setter Property="HorizontalAlignment" Value="Stretch" />
+                <Setter Property="VerticalAlignment" Value="Stretch" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="AllowFocusOnInteraction" Value="False" />
+                <Setter Property="IsTabStop" Value="False" />
+            </Style>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

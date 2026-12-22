@@ -16,7 +16,7 @@ public sealed partial class TimerScreen : UserControl
     /// <summary>The stats sidebar shows when the window is at least this wide (timer area + 280 sidebar).</summary>
     private const double SidebarMinWidth = 480 + 280;
 
-    private enum Tab { Timer, Stats }
+    private enum Tab { Timer, Stats, Sync }
 
     private AppModel? model;
     private Tab tab = Tab.Timer;
@@ -33,6 +33,15 @@ public sealed partial class TimerScreen : UserControl
     public TimerScreen()
     {
         InitializeComponent();
+        Sync.SyncNowClicked += () =>
+        {
+            if (model is not null)
+            {
+                _ = model.SyncNow();
+            }
+            Refocus();
+        };
+        Sync.SettingsClicked += ShowSyncSettings;
         // Recompute the stats when the day changes; keep the date header current.
         dayTimer.Tick += (_, _) =>
         {
@@ -101,7 +110,7 @@ public sealed partial class TimerScreen : UserControl
         }
 
         ScrambleText.Text = MiniScrambleText.Text = model.Scramble?.Scramble ?? "…";
-        foreach (var element in new UIElement[] { ScrambleHost, MiniScrambleHost, Footer, Divider, Stats, TabBar })
+        foreach (var element in new UIElement[] { ScrambleHost, MiniScrambleHost, Footer, Divider, Sidebar, TabBar })
         {
             element.Opacity = timing ? 0 : 1;
             element.IsHitTestVisible = !timing;
@@ -127,6 +136,7 @@ public sealed partial class TimerScreen : UserControl
             (renderedStats, renderedSolves, renderedDay) = (model.Stats, model.TodaysSolves, DateTime.Today);
             Stats.Update(model.Stats, model.TodaysSolves, DateTime.Now);
         }
+        Sync.Update(model);
         RenderTime();
 
         // Redraw every frame while timing, for the running time and the hold color.
@@ -209,44 +219,51 @@ public sealed partial class TimerScreen : UserControl
         }
     }
 
-    /// <summary>Sidebar when there's room; otherwise the timer or the stats, with a tab bar.</summary>
+    /// <summary>Sidebar when there's room; otherwise the timer, the stats or sync, with a tab bar.</summary>
     private void ApplyLayout()
     {
         MiniLayout.Visibility = IsMini ? Visibility.Visible : Visibility.Collapsed;
         if (IsMini)
         {
-            TimerArea.Visibility = Divider.Visibility = Stats.Visibility = TabBar.Visibility = Visibility.Collapsed;
+            TimerArea.Visibility = Divider.Visibility = Sidebar.Visibility = TabBar.Visibility = Visibility.Collapsed;
             SidebarColumn.Width = new GridLength(0);
+            return;
         }
-        else if (showsSidebar)
+
+        var wide = showsSidebar;
+        TimerArea.Visibility = Show(wide || tab == Tab.Timer);
+        Divider.Visibility = Show(wide);
+        TabBar.Visibility = Show(!wide);
+        SidebarColumn.Width = new GridLength(wide ? 280 : 0);
+
+        // The sidebar's column, or the whole width (up to the sidebar's width plus a little) in the Stats and Sync tabs.
+        Sidebar.Visibility = Show(wide || tab != Tab.Timer);
+        Grid.SetColumn(Sidebar, wide ? 2 : 0);
+        Grid.SetColumnSpan(Sidebar, wide ? 1 : 3);
+        Sidebar.MaxWidth = wide ? double.PositiveInfinity : 320;
+        Stats.Visibility = Show(wide || tab == Tab.Stats);
+
+        // Below the stats in the sidebar; alone and centered in the Sync tab.
+        var syncAlone = !wide && tab == Tab.Sync;
+        Sync.Visibility = Show(wide || syncAlone);
+        Sync.ShowsTopDivider = !syncAlone;
+        Grid.SetRow(Sync, syncAlone ? 0 : 1);
+        Grid.SetRowSpan(Sync, syncAlone ? 2 : 1);
+        Sync.VerticalAlignment = syncAlone ? VerticalAlignment.Center : VerticalAlignment.Bottom;
+
+        foreach (var (button, buttonTab) in new[] { (TimerTabButton, Tab.Timer), (StatsTabButton, Tab.Stats), (SyncTabButton, Tab.Sync) })
         {
-            TimerArea.Visibility = Visibility.Visible;
-            Divider.Visibility = Visibility.Visible;
-            SidebarColumn.Width = new GridLength(280);
-            Grid.SetColumn(Stats, 2);
-            Grid.SetColumnSpan(Stats, 1);
-            Stats.Visibility = Visibility.Visible;
-            Stats.MaxWidth = double.PositiveInfinity;
-            TabBar.Visibility = Visibility.Collapsed;
-        }
-        else
-        {
-            TimerArea.Visibility = tab == Tab.Timer ? Visibility.Visible : Visibility.Collapsed;
-            Divider.Visibility = Visibility.Collapsed;
-            SidebarColumn.Width = new GridLength(0);
-            Grid.SetColumn(Stats, 0);
-            Grid.SetColumnSpan(Stats, 3);
-            Stats.Visibility = tab == Tab.Stats ? Visibility.Visible : Visibility.Collapsed;
-            Stats.MaxWidth = 320;
-            TabBar.Visibility = Visibility.Visible;
-            TimerTabButton.Foreground = Brush(tab == Tab.Timer ? "TextFillColorPrimaryBrush" : "TextFillColorTertiaryBrush");
-            StatsTabButton.Foreground = Brush(tab == Tab.Stats ? "TextFillColorPrimaryBrush" : "TextFillColorTertiaryBrush");
+            button.Foreground = Brush(tab == buttonTab ? "TextFillColorPrimaryBrush" : "TextFillColorTertiaryBrush");
         }
     }
+
+    private static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
 
     private void TimerTab_Click(object sender, RoutedEventArgs e) => SelectTab(Tab.Timer);
 
     private void StatsTab_Click(object sender, RoutedEventArgs e) => SelectTab(Tab.Stats);
+
+    private void SyncTab_Click(object sender, RoutedEventArgs e) => SelectTab(Tab.Sync);
 
     private void SelectTab(Tab selected)
     {
@@ -256,6 +273,21 @@ public sealed partial class TimerScreen : UserControl
     }
 
     // MARK: Actions
+
+    private bool isShowingSyncSettings;
+
+    private async void ShowSyncSettings()
+    {
+        if (model is null || isShowingSyncSettings)
+        {
+            return;
+        }
+        isShowingSyncSettings = true;
+        model.CancelHold();
+        await new SyncSettingsDialog(model, XamlRoot).ShowAsync();
+        isShowingSyncSettings = false;
+        Refocus();
+    }
 
     private void Ok_Click(object sender, RoutedEventArgs e) => model?.MarkLastSolveOk();
 
@@ -383,7 +415,7 @@ public sealed partial class TimerScreen : UserControl
             }
         }
 
-        // Stats tab: leave keys alone (the timer can't be running there; the tab bar hides while timing).
+        // Stats and Sync tabs: leave keys alone (the timer can't be running there; the tab bar hides while timing).
         if (!(ShowsTimer || IsTiming || timer.IsStopped))
         {
             return;

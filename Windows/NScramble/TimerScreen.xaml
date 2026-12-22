@@ -102,10 +102,15 @@
             Background="{ThemeResource DividerStrokeColorDefaultBrush}"
             OpacityTransition="{StaticResource Fade}" />
 
-        <local:StatsPanel
-            x:Name="Stats"
-            Grid.Column="2"
-            OpacityTransition="{StaticResource Fade}" />
+        <!-- Stats, with the sync card pinned below. In a narrow window, one of them fills the screen. -->
+        <Grid x:Name="Sidebar" Grid.Column="2" OpacityTransition="{StaticResource Fade}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <local:StatsPanel x:Name="Stats" />
+            <local:SyncCard x:Name="Sync" Grid.Row="1" />
+        </Grid>
 
         <!-- Narrow windows: one section at a time. Hidden while timing. -->
         <Grid
@@ -117,8 +122,9 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
-            <Border Grid.ColumnSpan="2" Height="1" VerticalAlignment="Top"
+            <Border Grid.ColumnSpan="3" Height="1" VerticalAlignment="Top"
                     Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
             <Button x:Name="TimerTabButton" Style="{StaticResource PlainButton}" HorizontalAlignment="Stretch"
                     MinHeight="52" ToolTipService.ToolTip="Timer" Click="TimerTab_Click">
@@ -127,6 +133,10 @@
             <Button x:Name="StatsTabButton" Grid.Column="1" Style="{StaticResource PlainButton}"
                     HorizontalAlignment="Stretch" MinHeight="52" ToolTipService.ToolTip="Stats" Click="StatsTab_Click">
                 <FontIcon Glyph="&#xE9D2;" FontSize="20" />
+            </Button>
+            <Button x:Name="SyncTabButton" Grid.Column="2" Style="{StaticResource PlainButton}"
+                    HorizontalAlignment="Stretch" MinHeight="52" ToolTipService.ToolTip="Sync" Click="SyncTab_Click">
+                <FontIcon Glyph="&#xE895;" FontSize="20" />
             </Button>
         </Grid>
 

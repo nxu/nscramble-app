@@ -94,6 +94,17 @@ try
 
     Check("validate URL", SyncSettings.ValidateUrl(" https://sync.example.com ") == "https://sync.example.com");
 
+    // A throwaway entry, removed again.
+    var target = $"hu.nxu.nscramble/check-{Guid.NewGuid():N}";
+    Check("credential missing", CredentialStore.Read(target) is null);
+    CredentialStore.Write(target, "check", "s3cret-ключ");
+    Check("credential round trip", CredentialStore.Read(target) == "s3cret-ключ");
+    CredentialStore.Write(target, "check", "replaced");
+    Check("credential replace", CredentialStore.Read(target) == "replaced");
+    CredentialStore.Delete(target);
+    CredentialStore.Delete(target);
+    Check("credential delete", CredentialStore.Read(target) is null);
+
     if (args is [var url, var apiKey])
     {
         using var a = Database.Open(Path.Combine(directory, "a.sqlite"));

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using NScramble.Core;
 
 namespace NScramble;
@@ -6,11 +7,29 @@ namespace NScramble;
 /// App state and actions, as in the Apple app's AppModel (App/Sources/AppModel.swift). Lives on the UI thread;
 /// raises <see cref="Changed"/> after anything the screen shows changes.
 /// </summary>
+/// <summary>Where syncing stands, for the sync card.</summary>
+internal abstract record SyncStatus
+{
+    public sealed record Never : SyncStatus;
+    public sealed record Syncing : SyncStatus;
+    public sealed record Synced(DateTime At) : SyncStatus;
+    public sealed record Failed(string Message) : SyncStatus;
+}
+
 internal sealed class AppModel : IDisposable
 {
+    /// <summary>The API key's entry in Credential Manager.</summary>
+    private const string ApiKeyTarget = "hu.nxu.nscramble/sync-api-key";
+    /// <summary>Auto sync: on launch, every <see cref="AutoSyncInterval"/> while open, and every <see cref="AutoSyncSolveCount"/> solves.</summary>
+    private static readonly TimeSpan AutoSyncInterval = TimeSpan.FromHours(1);
+    private const int AutoSyncSolveCount = 10;
+
     private readonly Database database;
     private readonly SpeedTimer timer = new();
     private readonly Settings settings = Settings.Load();
+    private readonly CancellationTokenSource lifetime = new();
+    /// <summary>Solves recorded since the last sync (manual or automatic).</summary>
+    private int solvesSinceSync;
     /// <summary>The next scramble, generated in the background while the current one is shown.</summary>
     private Task<ScrambleResult>? upcoming;
 
@@ -26,8 +45,10 @@ internal sealed class AppModel : IDisposable
             ErrorMessage = $"Couldn't open the database; solves won't be saved. {e.Message}";
         }
         Timer = timer.Status(SpeedTimer.Now);
+        HasApiKey = ReadApiKey() is not null;
         RefreshStats();
         _ = AdvanceScramble();
+        _ = RunAutoSync();
     }
 
     /// <summary><c>%LOCALAPPDATA%\NScramble\nscramble.sqlite</c>.</summary>
@@ -114,8 +135,170 @@ internal sealed class AppModel : IDisposable
         {
             return;
         }
-        Update("Couldn't save the solve.", () => LastSolve = database.AddSolve(timeMs, Scramble.Scramble, penalty));
+        Update("Couldn't save the solve.", () =>
+        {
+            LastSolve = database.AddSolve(timeMs, Scramble.Scramble, penalty);
+            solvesSinceSync++;
+            if (solvesSinceSync >= AutoSyncSolveCount && AutoSync && IsSyncConfigured)
+            {
+                _ = SyncNow();
+            }
+        });
         _ = AdvanceScramble();
+    }
+
+    // Sync
+
+    public SyncStatus SyncStatus { get; private set; } = new SyncStatus.Never();
+
+    public bool HasApiKey { get; private set; }
+
+    /// <summary>Base URL of the sync server; empty if not set.</summary>
+    public string SyncUrl => settings.SyncUrl ?? "";
+
+    public bool AutoSync
+    {
+        get => settings.AutoSync;
+        set
+        {
+            settings.AutoSync = value;
+            settings.Save();
+            Changed?.Invoke();
+        }
+    }
+
+    private bool IsSyncConfigured => IsValidSyncUrl(SyncUrl) && HasApiKey;
+
+    private static bool IsValidSyncUrl(string url)
+    {
+        try
+        {
+            SyncSettings.ValidateUrl(url);
+            return true;
+        }
+        catch (CoreException)
+        {
+            return false;
+        }
+    }
+
+    private static string? ReadApiKey()
+    {
+        try
+        {
+            return CredentialStore.Read(ApiKeyTarget);
+        }
+        catch (Win32Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Syncs at launch, then every <see cref="AutoSyncInterval"/>, when enabled and configured.
+    /// (The every-N-solves trigger is in <see cref="FinishSolve"/>.)</summary>
+    private async Task RunAutoSync()
+    {
+        while (!lifetime.IsCancellationRequested)
+        {
+            if (AutoSync && IsSyncConfigured)
+            {
+                await SyncNow();
+            }
+            try
+            {
+                await Task.Delay(AutoSyncInterval, lifetime.Token);
+            }
+            catch (TaskCanceledException)
+            {
+                return;
+            }
+        }
+    }
+
+    /// <summary>Pushes and pulls in the background; the UI stays usable meanwhile.</summary>
+    public async Task SyncNow()
+    {
+        if (SyncStatus is SyncStatus.Syncing)
+        {
+            return;
+        }
+        var url = SyncUrl;
+        if (!IsValidSyncUrl(url) || ReadApiKey() is not { } apiKey)
+        {
+            SyncStatus = new SyncStatus.Failed("Set the server URL and API key first.");
+            Changed?.Invoke();
+            return;
+        }
+        SyncStatus = new SyncStatus.Syncing();
+        solvesSinceSync = 0;
+        Changed?.Invoke();
+        try
+        {
+            await Task.Run(() => database.Sync(url, apiKey));
+            SyncStatus = new SyncStatus.Synced(DateTime.Now);
+            RefreshStats();
+            if (LastSolve is { } solve)
+            {
+                LastSolve = database.GetSolve(solve.Id);
+            }
+        }
+        catch (CoreException e)
+        {
+            SyncStatus = new SyncStatus.Failed(e.Message);
+        }
+        catch (ObjectDisposedException)
+        {
+            return; // Closing.
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// Saves the server URL, and the API key unless <paramref name="apiKey"/> is empty (keeps the saved one).
+    /// Returns an error to show, or null.
+    /// </summary>
+    public string? SaveSyncSettings(string url, string apiKey)
+    {
+        try
+        {
+            url = SyncSettings.ValidateUrl(url);
+            apiKey = apiKey.Trim();
+            if (apiKey.Length > 0)
+            {
+                CredentialStore.Write(ApiKeyTarget, "sync", apiKey);
+                HasApiKey = true;
+            }
+        }
+        catch (CoreException e)
+        {
+            return e.Message;
+        }
+        catch (Win32Exception e)
+        {
+            return $"Couldn't save the API key. {e.Message}";
+        }
+        settings.SyncUrl = url;
+        settings.Save();
+        if (SyncStatus is SyncStatus.Failed)
+        {
+            SyncStatus = new SyncStatus.Never();
+        }
+        Changed?.Invoke();
+        return null;
+    }
+
+    public void RemoveApiKey()
+    {
+        try
+        {
+            CredentialStore.Delete(ApiKeyTarget);
+            HasApiKey = false;
+        }
+        catch (Win32Exception e)
+        {
+            ErrorMessage = $"Couldn't remove the API key. {e.Message}";
+        }
+        Changed?.Invoke();
     }
 
     // Last solve
@@ -217,6 +400,7 @@ internal sealed class AppModel : IDisposable
 
     public void Dispose()
     {
+        lifetime.Cancel();
         timer.Dispose();
         database.Dispose();
     }

@@ -15,6 +15,12 @@ internal sealed class Settings
 
     public bool IsMiniMode { get; set; }
 
+    /// <summary>Base URL of the sync server, e.g. <c>https://sync.example.com</c>. (The API key is in Credential Manager.)</summary>
+    public string? SyncUrl { get; set; }
+
+    /// <summary>Sync on launch, hourly while open, and every 10 solves.</summary>
+    public bool AutoSync { get; set; } = true;
+
     /// <summary>The saved settings, or defaults if there are none or they can't be read.</summary>
     public static Settings Load()
     {
